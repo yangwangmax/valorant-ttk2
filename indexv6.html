@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>无畏契约 TTK 计算器 Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f0f0f; color: #fff; margin: 20px; }
+        .container { max-width: 1200px; margin: auto; }
+        select, input { padding: 10px; margin: 8px; background: #222; color: #fff; border: 1px solid #555; border-radius: 4px; }
+        button { padding: 12px 24px; background: #ff4655; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #ff5a67; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        th, td { border: 1px solid #444; padding: 10px; text-align: center; }
+        #result { margin: 20px 0; padding: 15px; background: #1a1a1a; border-radius: 8px; }
+        canvas { max-width: 100%; margin: 20px 0; background: #111; padding: 10px; border-radius: 8px; }
+        .prob { display: inline-block; margin: 5px 10px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>无畏契约 TTK 计算器 Pro (2026)</h1>
+
+    <div>
+        <label>武器：</label>
+        <select id="weapon"></select>
+
+        <label>距离 (m)：</label>
+        <select id="distance">
+            <option value="5">≤15m (近距离)</option>
+            <option value="20">15-30m (中距离)</option>
+            <option value="40">>30m (远距离)</option>
+        </select>
+
+        <label>护甲：</label>
+        <select id="armor">
+            <option value="1">无甲 (100 HP)</option>
+            <option value="1.25" selected>轻甲 (125 HP)</option>
+            <option value="1.5">重甲 (150 HP)</option>
+        </select>
+    </div>
+
+    <div style="margin:15px 0;">
+        <strong>击中部位概率：</strong><br>
+        <div class="prob">头部 <input type="number" id="prob_head" value="0.35" step="0.05" min="0" max="1" style="width:70px;"></div>
+        <div class="prob">身部 <input type="number" id="prob_body" value="0.5" step="0.05" min="0" max="1" style="width:70px;"></div>
+        <div class="prob">腿部 <input type="number" id="prob_leg" value="0.15" step="0.05" min="0" max="1" style="width:70px;"></div>
+    </div>
+
+    <button onclick="calculateTTK()">计算 TTK</button>
+    <button onclick="showRankingChart()">显示 TTK 排行榜（柱形图）</button>
+</div>
+
+<div id="result"></div>
+<canvas id="ttkChart" height="280"></canvas>
+
+<h2>武器数据表（中国服）</h2>
+<table id="weaponTable"></table>
+
+<script>
+// 武器数据
+const weapons = {
+    "Vandal": { cn: "暴徒", price: 2900, rpm: 600, firstSpread: "0.25/0.157", dmg: {5: {head:156, body:78, leg:66}, 20: {head:156, body:78, leg:66}, 40: {head:156, body:78, leg:66}} },
+    "Phantom": { cn: "幻象", price: 2900, rpm: 600, firstSpread: "0.25/0.15", dmg: {5: {head:156, body:78, leg:66}, 20: {head:140, body:70, leg:59}, 40: {head:124, body:62, leg:52}} },
+    "Guardian": { cn: "捍卫者", price: 2500, rpm: 420, firstSpread: "0.1/0.05", dmg: {5: {head:195, body:78, leg:66}, 20: {head:195, body:78, leg:66}, 40: {head:195, body:78, leg:66}} },
+    "Bulldog": { cn: "斗牛犬", price: 2050, rpm: 600, firstSpread: "0.3/0.2", dmg: {5: {head:116, body:35, leg:30}, 20: {head:116, body:35, leg:30}, 40: {head:116, body:35, leg:30}} },
+    "Spectre": { cn: "恶灵", price: 1600, rpm: 660, firstSpread: "0.3/0.2", dmg: {5: {head:78, body:26, leg:22}, 20: {head:78, body:26, leg:22}, 40: {head:66, body:22, leg:18}} },
+    "Odin": { cn: "奥丁", price: 3200, rpm: 600, firstSpread: "0.4/0.35", dmg: {5: {head:95, body:38, leg:32}, 20: {head:95, body:38, leg:32}, 40: {head:77, body:31, leg:26}} },
+    "Ares": { cn: "战神", price: 1600, rpm: 720, firstSpread: "1.0/0.9", dmg: {5: {head:72, body:30, leg:25}, 20: {head:72, body:30, leg:25}, 40: {head:67, body:28, leg:23}} },
+    "Operator": { cn: "冥驹", price: 4700, rpm: 120, firstSpread: "0.05/0", dmg: {5: {head:255, body:150, leg:127}, 20: {head:255, body:150, leg:127}, 40: {head:255, body:150, leg:127}} },
+    "Outlaw": { cn: "逃犯", price: 2400, rpm: 240, firstSpread: "0.1/0", dmg: {5: {head:238, body:140, leg:119}, 20: {head:238, body:140, leg:119}, 40: {head:238, body:140, leg:119}} },
+    "Marshal": { cn: "警长", price: 950, rpm: 240, firstSpread: "0.05/0", dmg: {5: {head:202, body:101, leg:85}, 20: {head:202, body:101, leg:85}, 40: {head:202, body:101, leg:85}} },
+    "Ghost": { cn: "鬼魅", price: 500, rpm: 406, firstSpread: "0.25/0.15", dmg: {5: {head:105, body:30, leg:26}, 20: {head:105, body:30, leg:26}, 40: {head:87, body:25, leg:21}} },
+    "Sheriff": { cn: "神射", price: 800, rpm: 240, firstSpread: "0.25/0.15", dmg: {5: {head:160, body:55, leg:47}, 20: {head:160, body:55, leg:47}, 40: {head:66, body:22, leg:18}} },
+    "Frenzy": { cn: "狂弒", price: 450, rpm: 600, firstSpread: "0.4/0.3", dmg: {5: {head:78, body:26, leg:22}, 20: {head:78, body:26, leg:22}, 40: {head:66, body:21, leg:17}} },
+    "Stinger": { cn: "刺针", price: 1000, rpm: 1200, firstSpread: "0.35/0.25", dmg: {5: {head:67, body:27, leg:23}, 20: {head:67, body:27, leg:23}, 40: {head:62, body:25, leg:21}} }
+};
+
+let chartInstance = null;
+
+function init() {
+    const select = document.getElementById('weapon');
+    Object.keys(weapons).forEach(key => {
+        const w = weapons[key];
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = `${w.cn} (${key})`;
+        select.appendChild(opt);
+    });
+
+    let html = `<tr><th>武器</th><th>价格</th><th>RPM</th><th>首发偏移(腰射/开镜)</th><th>近距离 头/身/腿</th><th>中距离</th><th>远距离</th></tr>`;
+    Object.entries(weapons).forEach(([key, w]) => {
+        const c = w.dmg[5], m = w.dmg[20] || c, f = w.dmg[40] || m;
+        html += `<tr>
+            <td>${w.cn}</td>
+            <td>${w.price}</td>
+            <td>${w.rpm}</td>
+            <td>${w.firstSpread}</td>
+            <td>${Math.floor(c.head)}/${Math.floor(c.body)}/${Math.floor(c.leg)}</td>
+            <td>${Math.floor(m.head)}/${Math.floor(m.body)}/${Math.floor(m.leg)}</td>
+            <td>${Math.floor(f.head)}/${Math.floor(f.body)}/${Math.floor(f.leg)}</td>
+        </tr>`;
+    });
+    document.getElementById('weaponTable').innerHTML = html;
+}
+
+function getDamage(weapon, dist, part) {
+    const ranges = Object.keys(weapon.dmg).map(Number).sort((a,b)=>a-b);
+    let rangeKey = ranges[0];
+    for (let r of ranges) if (dist >= r) rangeKey = r;
+    return weapon.dmg[rangeKey][part];
+}
+
+function normalizeProbs() {
+    const p = {
+        head: parseFloat(document.getElementById('prob_head').value) || 0,
+        body: parseFloat(document.getElementById('prob_body').value) || 0,
+        leg: parseFloat(document.getElementById('prob_leg').value) || 0
+    };
+    const sum = Object.values(p).reduce((a,b)=>a+b, 0);
+    if (sum === 0) return {head:0.35, body:0.5, leg:0.15};
+    return Object.fromEntries(Object.entries(p).map(([k,v]) => [k, v/sum]));
+}
+
+function getHP(armorMult) {
+    if (armorMult == 1) return 100;
+    if (armorMult == 1.25) return 125;
+    return 150;
+}
+
+function calculateTTK() {
+    const weaponKey = document.getElementById('weapon').value;
+    const dist = parseInt(document.getElementById('distance').value);
+    const armorMult = parseFloat(document.getElementById('armor').value);
+    const hp = getHP(armorMult);
+    const w = weapons[weaponKey];
+    const probs = normalizeProbs();
+
+    let avgDmg = 0;
+    avgDmg += getDamage(w, dist, 'head') * probs.head;
+    avgDmg += getDamage(w, dist, 'body') * probs.body;
+    avgDmg += getDamage(w, dist, 'leg') * probs.leg;
+
+    const finalDmg = Math.floor(avgDmg / armorMult);
+    const shots = Math.ceil(hp / finalDmg);
+    const msPerShot = 60000 / w.rpm;
+    const ttk = Math.max(0, (shots - 1) * msPerShot);
+
+    let tableHTML = `
+        <h2>${w.cn} (${weaponKey}) TTK 详情</h2>
+        <table>
+            <tr><th>项目</th><th>数值</th></tr>
+            <tr><td>价格</td><td>${w.price} 信用点</td></tr>
+            <tr><td>射速</td><td>${w.rpm} RPM</td></tr>
+            <tr><td>首发弹道偏移</td><td>${w.firstSpread} 度</td></tr>
+            <tr><td>距离</td><td>${dist} 米</td></tr>
+            <tr><td>护甲 / HP</td><td>${armorMult===1?'无甲 (100)':armorMult===1.25?'轻甲 (125)':'重甲 (150)'}</td></tr>
+            <tr><td>加权平均伤害</td><td><strong>${finalDmg}</strong></td></tr>
+            <tr><td>需要子弹数</td><td><strong>${shots}</strong></td></tr>
+            <tr><td>TTK 时间</td><td><strong>${ttk.toFixed(0)} ms</strong></td></tr>
+        </table>
+    `;
+
+    document.getElementById('result').innerHTML = tableHTML;
+}
+
+function showRankingChart() {
+    const dist = parseInt(document.getElementById('distance').value);
+    const armorMult = parseFloat(document.getElementById('armor').value);
+    const hp = getHP(armorMult);
+    const probs = normalizeProbs();
+
+    let data = [];
+    Object.entries(weapons).forEach(([key, w]) => {
+        let avgDmg = 0;
+        avgDmg += getDamage(w, dist, 'head') * probs.head;
+        avgDmg += getDamage(w, dist, 'body') * probs.body;
+        avgDmg += getDamage(w, dist, 'leg') * probs.leg;
+
+        const finalDmg = Math.floor(avgDmg / armorMult);
+        const shots = Math.ceil(hp / finalDmg);
+        const msPerShot = 60000 / w.rpm;
+        const ttk = Math.max(0, (shots - 1) * msPerShot);
+
+        data.push({name: w.cn, ttk: ttk});
+    });
+
+    data.sort((a,b) => a.ttk - b.ttk);
+
+    const ctx = document.getElementById('ttkChart');
+    if (chartInstance) chartInstance.destroy();
+
+    chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(item => item.name),
+            datasets: [{
+                label: `TTK (ms) - ${dist}m`,
+                data: data.map(item => item.ttk),
+                backgroundColor: '#ff4655'
+            }]
+        },
+        options: { indexAxis: 'y', scales: { x: { beginAtZero: true } } }
+    });
+
+    let html = `<h2>TTK 排行榜 (${dist}m)</h2><table><tr><th>排名</th><th>武器</th><th>TTK (ms)</th></tr>`;
+    data.forEach((item, i) => {
+        html += `<tr><td>${i+1}</td><td>${item.name}</td><td>${item.ttk.toFixed(0)}</td></tr>`;
+    });
+    html += `</table>`;
+    document.getElementById('result').innerHTML = html;
+}
+
+window.onload = init;
+</script>
+</body>
+</html>
